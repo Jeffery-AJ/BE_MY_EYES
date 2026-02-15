@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EYES</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #0f0f1e;
+  color: white;
+  text-align: center;
+  padding: 20px;
+}
+
+button {
+  padding: 12px 20px;
+  font-size: 16px;
+  margin-top: 15px;
+  cursor: pointer;
+}
+
+video {
+  width: 100%;
+  max-width: 400px;
+  border-radius: 12px;
+  margin-top: 15px;
+}
+
+#result {
+  margin-top: 20px;
+  padding: 15px;
+  background: #222;
+  border-radius: 10px;
+  display: none;
+}
+
+.error {
+  background: #440000;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Be My Eye</h1>
+<p>Point your camera and tap describe.</p>
+
+<video id="video" autoplay playsinline></video>
+<br>
+<button id="start">Start Camera</button>
+<button id="describe" disabled>Describe</button>
+
+<div id="result"></div>
+
+<script>
+const video = document.getElementById("video");
+const startBtn = document.getElementById("start");
+const describeBtn = document.getElementById("describe");
+const resultBox = document.getElementById("result");
+
+let stream = null;
+
+/* ---------------- CAMERA ---------------- */
+
+startBtn.onclick = async function() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment" }
+    });
+
+    video.srcObject = stream;
+    describeBtn.disabled = false;
+  } catch (err) {
+    showError("Camera error: " + err.message);
+  }
+};
+
+/* ---------------- CAPTURE FRAME ---------------- */
+
+function captureFrame() {
+  return new Promise((resolve, reject) => {
+    if (!video.videoWidth) {
+      reject(new Error("Camera not ready."));
+      return;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(video, 0, 0);
+
+    canvas.toBlob(blob => {
+      resolve(blob);
+    }, "image/jpeg", 0.9);
+  });
+}
+
+/* ---------------- DESCRIBE ---------------- */
+
+describeBtn.onclick = async function() {
+  try {
+    describeBtn.disabled = true;
+    showMessage("Describing...");
+
+    const blob = await captureFrame();
+    const form = new FormData();
+    form.append("image", blob, "frame.jpg");
+
+    const response = await fetch("/scan", {
+      method: "POST",
+      body: form
+    });
+
+    if (!response.ok) {
+      throw new Error("Server error: " + response.status);
+    }
+
+    const data = await response.json();
+
+    if (data.ok) {
+      showMessage(data.description);
+      speak(data.description);
+    } else {
+      showError(data.error || "Unknown error.");
+    }
+
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    describeBtn.disabled = false;
+  }
+};
+
+/* ---------------- HELPERS ---------------- */
+
+function showMessage(text) {
+  resultBox.className = "";
+  resultBox.style.display = "block";
+  resultBox.innerText = text;
+}
+
+function showError(text) {
+  resultBox.className = "error";
+  resultBox.style.display = "block";
+  resultBox.innerText = text;
+}
+
+function speak(text) {
+  if ("speechSynthesis" in window) {
+    const utterance = new SpeechSynthesisUtterance(text);
+    speechSynthesis.speak(utterance);
+  }
+}
+</script>
+
+</body>
+</html>

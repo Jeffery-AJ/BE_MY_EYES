@@ -1,0 +1,5 @@
+opencv-python
+google-genai
+Pillow
+pyttsx3
+flask
